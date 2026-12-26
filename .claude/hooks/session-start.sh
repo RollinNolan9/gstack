@@ -66,6 +66,29 @@ bridge_playwright_browser() {
   fi
 }
 
+# ---------------------------------------------------------------------------
+# Companion skill packs, installed as Claude Code plugins. A plugin's commands
+# are prefixed with its name (/pstack:tdd, /mattpocock-skills:tdd), so they never
+# clash with gstack's or each other's. They are installed here because cloud
+# sessions ignore marketplaces declared in a repo's .claude/settings.json.
+# Best effort: a failure warns and never blocks the gstack install below.
+install_plugin() {
+  local repo="$1" plugin="$2"
+  if claude plugin marketplace add "$repo" >/dev/null 2>&1 &&
+     claude plugin install "$plugin" --scope user >/dev/null 2>&1; then
+    echo "plugin ready: $plugin"
+  else
+    echo "warning: could not install plugin $plugin from $repo" >&2
+  fi
+}
+
+if command -v claude >/dev/null 2>&1; then
+  install_plugin mattpocock/skills mattpocock-skills@mattpocock
+  install_plugin cursor/plugins pstack@cursor-plugins
+else
+  echo "warning: claude CLI not on PATH, skipping companion plugins" >&2
+fi
+
 # Resolve the gstack source dir: this repo if it IS gstack, else a fresh clone.
 if [ -f "./setup" ] && [ -f "./SKILL.md.tmpl" ]; then
   GSTACK_DIR="$(pwd)"
