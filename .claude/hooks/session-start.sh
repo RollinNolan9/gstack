@@ -40,11 +40,18 @@ bridge_playwright_browser() {
   want=$(grep -A2 '"name": "chromium"' "$bj" | grep '"revision"' | head -1 | grep -oE '[0-9]+' | head -1)
   [ -n "$want" ] || return 0
 
-  # Full Chromium: same layout across builds, so symlink the whole build dir.
-  local have_chrome
-  have_chrome=$(find "$pw_dir" -maxdepth 3 -type f -path '*chrome-linux/chrome' 2>/dev/null | head -1)
-  if [ -n "$have_chrome" ] && [ ! -e "$pw_dir/chromium-$want/chrome-linux/chrome" ]; then
-    ln -sfn "${have_chrome%/chrome-linux/chrome}" "$pw_dir/chromium-$want"
+  # Full Chromium: newer builds use chrome-linux64/, older ones chrome-linux/.
+  # Provide both names so any Playwright version finds the installed binary.
+  local have_chrome have_dir layout
+  have_chrome=$(find "$pw_dir" -maxdepth 3 -type f \( -path '*/chrome-linux64/chrome' -o -path '*/chrome-linux/chrome' \) 2>/dev/null | head -1)
+  if [ -n "$have_chrome" ]; then
+    have_dir=$(dirname "$have_chrome")
+    for layout in chrome-linux64 chrome-linux; do
+      if [ ! -e "$pw_dir/chromium-$want/$layout/chrome" ]; then
+        mkdir -p "$pw_dir/chromium-$want"
+        ln -sfn "$have_dir" "$pw_dir/chromium-$want/$layout"
+      fi
+    done
   fi
 
   # Headless shell: the binary/dir layout changed across builds, so point the
@@ -75,4 +82,11 @@ cd "$GSTACK_DIR"
 # build the binaries and register every skill into ~/.claude/skills.
 bun install --frozen-lockfile 2>/dev/null || bun install
 bridge_playwright_browser
-./setup
+
+# Newer gstack releases install only a small core pack unless asked for more.
+# Older ones (including this fork) have no --pack flag and install everything.
+if grep -q -- '--pack)' setup; then
+  ./setup --pack full
+else
+  ./setup
+fi
